@@ -94,7 +94,7 @@ def _create_image(prompt, metadata={}):
     )
 
     response = client.images.generate(
-        model="gpt-image-1.5",
+        model="gpt-image-2.5-flare",
         prompt=prompt,
         n=1,
         size="1024x1024",
