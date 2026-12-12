@@ -4,6 +4,7 @@ from collections import defaultdict
 
 from app import parser, utils, BASE
 from app.generator import trainer
+from app.utils import common
 
 
 logger = logging.getLogger("app")
@@ -27,12 +28,12 @@ def setup():
     t.run()
 
     logger.info("Creating feature model...")
-    feature_text = utils.common.get_text_file(os.path.join(BASE, "data", "features.txt"))
+    feature_text = common.get_text_file(os.path.join(BASE, "data", "features.txt"))
     t = trainer.Trainer(feature_text, "feature.pkl")
     t.run()
 
     logger.info("Creating tagline model...")
-    taglines_text = utils.common.get_text_file(os.path.join(BASE, "data", "taglines.txt"))
+    taglines_text = common.get_text_file(os.path.join(BASE, "data", "taglines.txt"))
     t = trainer.Trainer(taglines_text, "tagline.pkl")
     t.run()
 
@@ -53,6 +54,19 @@ def setup():
     ratings_text = " ".join(ratings)
     t = trainer.Trainer(ratings_text, "ratings.pkl")
     t.run()
+
+    for sentiment in ("positive", "negative"):
+        review_text = " ".join(
+            review
+            for item in source_data_list
+            for review in item.get("reviews", {}).get(sentiment, [])
+        )
+        if len(review_text) < 100 or len(review_text.split()) < 3:
+            logger.warning("Not enough %s review text to train a model; leaving existing model unchanged.", sentiment)
+            continue
+        logger.info("Creating %s review model...", sentiment)
+        t = trainer.Trainer(review_text, f"review_{sentiment}.pkl")
+        t.run()
 
     logger.info("Models saved in gs://%s", utils.gcs.DATA_BUCKET)
 

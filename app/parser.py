@@ -33,6 +33,7 @@ from app.utils import json_set_encoder, gcs
 logger = logging.getLogger("app")
 
 API_ENDPOINT = "https://store.steampowered.com/api/appdetails"
+REVIEWS_API_ENDPOINT = "https://api.steampowered.com/IUserReviewsService/GetAppReviews/v1/"
 
 
 def upload_description_batch(batch_size=200):
@@ -73,6 +74,7 @@ def upload_description_batch(batch_size=200):
 			# extract selected keys from the response and convert html string descriptions
 			# to plain strings.
 			snapshot = format_data_dict(data)
+			snapshot["reviews"] = get_app_reviews(s, app_id)
 			ds = datetime.today().strftime("%Y-%m-%d")
 			name = data["name"].replace("/", "-") # Replace / to avoid issues with Cloud Storage prefixes
 			path = f"{gcs.TRAINING_DATA_PREFIX}{ds}/{name}.json"
@@ -90,6 +92,35 @@ def upload_description_batch(batch_size=200):
 		gcs.DATA_BUCKET,
 		gcs.TRAINING_DATA_PREFIX,
 	)
+
+def get_app_reviews(session, app_id):
+	"""Fetch one page of English reviews, separated by recommendation."""
+	response = session.get(
+		REVIEWS_API_ENDPOINT,
+		params={"input_json": json.dumps({
+			"appid": app_id,
+			"languages": ["english"],
+			"num_per_page": 100,
+		})},
+	)
+	response.raise_for_status()
+	data = response.json()["response"]
+	reviews = {"positive": [], "negative": []}
+	if "reviews" not in data:
+		if not data:
+			logger.warning("Steam returned an empty review response for appid: %s", app_id)
+		elif data.get("query_summary", {}).get("num_reviews") == 0:
+			logger.info("No reviews returned for appid: %s", app_id)
+		else:
+			raise ValueError(f"Steam review response is missing reviews for appid: {app_id}")
+		return reviews
+
+	for review in data["reviews"]:
+		text = review["review"].strip()
+		if text:
+			sentiment = "positive" if review["voted_up"] else "negative"
+			reviews[sentiment].append(text)
+	return reviews
 
 def get_app_id_batch(batch_size):
 	"""Get a batch of pseudo Steam app ids.
