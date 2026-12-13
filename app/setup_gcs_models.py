@@ -4,6 +4,7 @@ from collections import defaultdict
 
 from app import parser, utils, BASE
 from app.generator import trainer
+from app.utils import common
 
 
 logger = logging.getLogger("app")
@@ -16,43 +17,38 @@ def setup():
     logger.info("Downloading source files... ")
     source_data_list = utils.gcs.download_all_source_files()
 
-    logger.info("Creating description model...")
+    logger.info("Preparing model training data...")
     description_text = " ".join([item["detailed_description"] for item in source_data_list])
-    t = trainer.Trainer(description_text, "description.pkl")
-    t.run()
+    feature_text = common.get_text_file(os.path.join(BASE, "data", "features.txt"))
+    taglines_text = common.get_text_file(os.path.join(BASE, "data", "taglines.txt"))
+    models = [
+        trainer.Trainer(description_text, "description.pkl"),
+        trainer.Trainer(description_text, "names.pkl", n=4, character_level=True),
+        trainer.Trainer(feature_text, "feature.pkl"),
+        trainer.Trainer(taglines_text, "tagline.pkl"),
+    ]
 
-    logger.info("Creating character level description model...")
-    description_text = " ".join([item["detailed_description"] for item in source_data_list])
-    t = trainer.Trainer(description_text, "names.pkl", n=4, character_level=True)
-    t.run()
-
-    logger.info("Creating feature model...")
-    feature_text = utils.common.get_text_file(os.path.join(BASE, "data", "features.txt"))
-    t = trainer.Trainer(feature_text, "feature.pkl")
-    t.run()
-
-    logger.info("Creating tagline model...")
-    taglines_text = utils.common.get_text_file(os.path.join(BASE, "data", "taglines.txt"))
-    t = trainer.Trainer(taglines_text, "tagline.pkl")
-    t.run()
-
-    # Train a dedicated model for each system requirement category
-    logger.info("Creating system requirement models:")
     extracted_requirement_map = _merge_requirements(source_data_list)
-    for key in extracted_requirement_map:
-        logger.info(" # %s:", key)
-        text_data = " ".join(extracted_requirement_map[key])
-        t = trainer.Trainer(text_data, f"requirements_{key.replace(' ', '_')}.pkl")
-        t.run()
+    for key, values in extracted_requirement_map.items():
+        models.append(trainer.Trainer(" ".join(values), f"requirements_{key.replace(' ', '_')}.pkl"))
 
-    logger.info("Creating ratings model...")
-    # join individual ratings within a single item
     ratings = [ " ".join(item.get("ratings", [])) for item in source_data_list ]
+    models.append(trainer.Trainer(" ".join(ratings), "ratings.pkl"))
 
-    # join ratings across all items
-    ratings_text = " ".join(ratings)
-    t = trainer.Trainer(ratings_text, "ratings.pkl")
-    t.run()
+    for sentiment in ("positive", "negative"):
+        review_text = " ".join(
+            review
+            for item in source_data_list
+            for review in item.get("reviews", {}).get(sentiment, [])
+        )
+        models.append(trainer.Trainer(review_text, f"review_{sentiment}.pkl"))
+
+    for model in models:
+        model.validate_input()
+
+    for model in models:
+        logger.info("Creating %s model...", model.filename)
+        model.run()
 
     logger.info("Models saved in gs://%s", utils.gcs.DATA_BUCKET)
 

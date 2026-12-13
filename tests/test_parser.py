@@ -1,7 +1,139 @@
-from unittest.mock import patch
+import json
+from unittest.mock import Mock, patch
+
+import pytest
+import requests
 
 with patch("google.cloud.storage.Client"):
     from app import parser
+
+
+def store_data(**overrides):
+    data = {
+        "name": "Example", "type": "game", "steam_appid": 10,
+        "detailed_description": "<p>Description</p>",
+        "pc_requirements": [], "mac_requirements": [], "linux_requirements": [],
+        "ratings": None,
+    }
+    data.update(overrides)
+    return data
+
+
+def test_upload_batch_collects_reviews_by_recommendation():
+    app_response = Mock()
+    app_response.json.return_value = {
+        "10": {"success": True, "data": store_data()}
+    }
+    review_response = Mock()
+    review_response.json.return_value = {"response": {"reviews": [
+        {"review": "  A great game!\nPlay it.  ", "voted_up": True, "author": {"steamid": "123"}},
+        {"review": "Not for me.", "voted_up": False},
+        {"review": "  ", "voted_up": False},
+    ]}}
+    session = Mock()
+    session.get.side_effect = [app_response, review_response]
+
+    with patch.object(parser, "get_app_id_batch", return_value=[10]), \
+         patch.object(parser.requests, "Session") as session_class, \
+         patch.object(parser.gcs, "upload_to_gcs") as upload:
+        session_class.return_value.__enter__.return_value = session
+        parser.upload_description_batch(1)
+
+    assert session.get.call_args_list[0].args == (parser.API_ENDPOINT,)
+    assert session.get.call_args_list[0].kwargs["params"] == {"appids": 10}
+    assert session.get.call_args_list[1].args == (parser.REVIEWS_API_ENDPOINT,)
+    assert json.loads(session.get.call_args_list[1].kwargs["params"]["input_json"]) == {
+        "appid": 10, "languages": ["english"], "num_per_page": 100
+    }
+    snapshot = json.loads(upload.call_args.args[0])
+    assert snapshot == {
+        "detailed_description": "Description",
+        "requirements": {},
+        "ratings": [],
+        "metadata": {"source": f"{parser.API_ENDPOINT}?appids=10"},
+        "reviews": {
+            "positive": ["A great game!\nPlay it."],
+            "negative": ["Not for me."],
+        },
+    }
+    app_response.raise_for_status.assert_called_once()
+    review_response.raise_for_status.assert_called_once()
+
+
+def test_fetch_reviews_returns_unformatted_data():
+    data = {"reviews": [{"review": "  A review  ", "voted_up": True}]}
+    response = Mock()
+    response.json.return_value = {"response": data}
+    session = Mock()
+    session.get.return_value = response
+    assert parser.get_app_reviews(session, 10) == data
+
+
+@pytest.mark.parametrize("result", [
+    {"success": False},
+    {"success": True, "data": store_data(detailed_description="")},
+    {"success": True, "data": store_data(type="movie")},
+    {"success": True, "data": store_data(supported_languages="french")},
+])
+def test_ineligible_apps_do_not_fetch_reviews_or_upload(result):
+    response = Mock()
+    response.json.return_value = {"10": result}
+    session = Mock()
+    session.get.return_value = response
+    with patch.object(parser, "get_app_id_batch", return_value=[10]), \
+         patch.object(parser.requests, "Session") as session_class, \
+         patch.object(parser.gcs, "upload_to_gcs") as upload:
+        session_class.return_value.__enter__.return_value = session
+        parser.upload_description_batch(1)
+    session.get.assert_called_once_with(parser.API_ENDPOINT, params={"appids": 10})
+    upload.assert_not_called()
+
+
+def test_store_http_error_is_not_silenced():
+    response = Mock()
+    response.raise_for_status.side_effect = requests.HTTPError("rate limited")
+    session = Mock()
+    session.get.return_value = response
+    with pytest.raises(requests.HTTPError, match="rate limited"):
+        parser.get_app_data(session, 10)
+
+
+def test_review_http_error_is_not_silenced():
+    response = Mock()
+    response.raise_for_status.side_effect = requests.HTTPError("rate limited")
+    session = Mock()
+    session.get.return_value = response
+    with pytest.raises(requests.HTTPError, match="rate limited"):
+        parser.get_app_reviews(session, 10)
+
+
+@pytest.mark.parametrize("response_data", [
+    {"query_summary": {"num_reviews": 0}, "cursor": "*", "total_matching": 0},
+    {},
+    {"query_summary": {"num_reviews": 0}, "reviews": []},
+])
+def test_upload_batch_with_no_reviews(response_data):
+    app_response = Mock()
+    app_response.json.return_value = {
+        "10": {"success": True, "data": store_data()}
+    }
+    review_response = Mock()
+    review_response.json.return_value = {"response": response_data}
+    session = Mock()
+    session.get.side_effect = [app_response, review_response]
+
+    with patch.object(parser, "get_app_id_batch", return_value=[10]), \
+         patch.object(parser.requests, "Session") as session_class, \
+         patch.object(parser.gcs, "upload_to_gcs") as upload:
+        session_class.return_value.__enter__.return_value = session
+        parser.upload_description_batch(1)
+
+    assert json.loads(upload.call_args.args[0])["reviews"] == {"positive": [], "negative": []}
+
+
+def test_missing_review_list_with_nonzero_count_is_an_error():
+    with pytest.raises(ValueError, match="10"):
+        parser.format_snapshot(store_data(), {"query_summary": {"num_reviews": 2}}, 10)
 
 
 def test_description_parsing_on_html_tags():
