@@ -36,14 +36,22 @@ class Trainer():
 
 	def run(self):
 		"""Train a new model and upload to data bucket."""
-		if len(self.train_text_data) < 100:
-			raise RuntimeError("Cannot train a model with source data of length < 100")
+		self.validate_input()
 
 		self.train()
 		self.compute_statistics()
 
 		model = pickle.dumps(self.model)
 		gcs.upload_to_gcs(model, gcs.DATA_BUCKET, gcs.MODEL_PREFIX + self.filename)
+
+	def validate_input(self):
+		"""Check that the source text is large enough to train this model."""
+		if len(self.train_text_data) < 100:
+			raise RuntimeError(f"Cannot train {self.filename}: source data has {len(self.train_text_data)} characters; need at least 100")
+		length = len(self.train_text_data) if self.character_level else len(self.train_text_data.split())
+		if length < self.n:
+			unit = "characters" if self.character_level else "words"
+			raise RuntimeError(f"Cannot train {self.filename}: source data has {length} {unit}; need at least {self.n}")
 
 	def train(self):
 		"""Train the model with the input text.

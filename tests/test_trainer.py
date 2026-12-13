@@ -1,7 +1,26 @@
 from unittest.mock import patch
 
+import pytest
+
 with patch("google.cloud.storage.Client"):
     from app.generator import trainer
+
+
+@pytest.mark.parametrize(("text", "error"), [
+    ("a b " + "c" * 95, "99 characters"),
+    ("a " + "b" * 98, "2 words"),
+])
+def test_input_validation_rejects_below_threshold(text, error):
+    t = trainer.Trainer(text, "test.pkl")
+    with pytest.raises(RuntimeError, match=error):
+        t.validate_input()
+
+
+def test_input_validation_accepts_minimum():
+    t = trainer.Trainer("a b " + "c" * 96, "test.pkl")
+    with patch.object(trainer.gcs, "upload_to_gcs") as upload:
+        t.run()
+    upload.assert_called_once()
 
 
 def test_model_train():

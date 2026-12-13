@@ -23,9 +23,6 @@ The application consists of three parts:
  1. **training the model**  
     Model training is a simple matter of mapping every sequence of _n-1_ words to their successors. The model is serialized to a Google Cloud Storage bucket for later usage and retrained regularly.
 
-    Review bodies train separate `review_positive.pkl` and `review_negative.pkl` models.
-    Older snapshots without reviews remain usable. If there is insufficient text for
-    either model, training logs a warning and leaves any existing model unchanged.
 
  1. **text generation**  
     The user facing side of the webapp. This involves fetching the model and querying it for a sequence of words:
