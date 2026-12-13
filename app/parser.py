@@ -27,6 +27,7 @@ from datetime import datetime
 
 from bs4 import BeautifulSoup
 
+from app.model_specs import SnapshotReviews, StoreSnapshot, TrainingSnapshot
 from app.utils import json_set_encoder, gcs
 
 
@@ -49,32 +50,12 @@ def upload_description_batch(batch_size=200):
 
 		success = 0
 		for app_id in app_id_batch:
-			logger.debug("Querying %s?appids=%s", API_ENDPOINT, app_id)
-			r = s.get(API_ENDPOINT, params={"appids": app_id})
-			r.raise_for_status()
-
-			if not r.json()[str(app_id)]["success"]:
-				logger.info("Unsuccesful request, appid: %s, skipping...", app_id)
+			data = get_app_data(s, app_id)
+			if data is None:
 				continue
 
-			data = r.json()[str(app_id)]["data"]
-			description = data.get("detailed_description")
-			if not description:
-				logger.info("No description detected, appid: %s, skipping...", app_id)
-				continue
-
-			if data["type"].lower() not in ("game", "dlc", "demo", "advertising", "mod"):
-				logger.info("Excluding type: '%s', appid: %s", data["type"], app_id)
-				continue
-
-			if "english" not in data.get("supported_languages", "english").lower():
-				logger.info("English not in supported languages, appid: %s, skipping...", app_id)
-				continue
-
-			# extract selected keys from the response and convert html string descriptions
-			# to plain strings.
-			snapshot = format_data_dict(data)
-			snapshot["reviews"] = get_app_reviews(s, app_id)
+			reviews = get_app_reviews(s, app_id)
+			snapshot = format_snapshot(data, reviews, app_id)
 			ds = datetime.today().strftime("%Y-%m-%d")
 			name = data["name"].replace("/", "-") # Replace / to avoid issues with Cloud Storage prefixes
 			path = f"{gcs.TRAINING_DATA_PREFIX}{ds}/{name}.json"
@@ -93,8 +74,46 @@ def upload_description_batch(batch_size=200):
 		gcs.TRAINING_DATA_PREFIX,
 	)
 
+def get_app_data(session, app_id):
+	"""Fetch store data for an eligible app.
+	Args:
+		session (requests.Session): The HTTP session to use for the request.
+		app_id (int): The Steam app id to fetch data for.
+
+	Returns:
+		dict or None: The store data if eligible, otherwise None.
+	"""
+	logger.debug("Querying %s?appids=%s", API_ENDPOINT, app_id)
+	response = session.get(API_ENDPOINT, params={"appids": app_id})
+	response.raise_for_status()
+	result = response.json()[str(app_id)]
+
+	if not result["success"]:
+		logger.info("Unsuccesful request, appid: %s, skipping...", app_id)
+		return None
+
+	data = result["data"]
+	if not data.get("detailed_description"):
+		logger.info("No description detected, appid: %s, skipping...", app_id)
+		return None
+	if data["type"].lower() not in ("game", "dlc", "demo", "advertising", "mod"):
+		logger.info("Excluding type: '%s', appid: %s", data["type"], app_id)
+		return None
+	if "english" not in data.get("supported_languages", "english").lower():
+		logger.info("English not in supported languages, appid: %s, skipping...", app_id)
+		return None
+	return data
+
 def get_app_reviews(session, app_id):
-	"""Fetch one page of English reviews, separated by recommendation."""
+	"""Fetch one page of English reviews.
+
+	Args:
+		session (requests.Session): The HTTP session to use for the request.
+		app_id (int): The Steam app id to fetch reviews for.
+
+	Returns:
+		dict: The JSON response containing the reviews.
+	"""
 	response = session.get(
 		REVIEWS_API_ENDPOINT,
 		params={"input_json": json.dumps({
@@ -104,8 +123,25 @@ def get_app_reviews(session, app_id):
 		})},
 	)
 	response.raise_for_status()
-	data = response.json()["response"]
-	reviews = {"positive": [], "negative": []}
+	return response.json()["response"]
+
+def format_snapshot(app_content, review_data, app_id) -> TrainingSnapshot:
+	"""Combine store data and reviews into a training data snapshot."""
+	return {
+		**format_data_dict(app_content),
+		"reviews": _format_reviews(review_data, app_id),
+	}
+
+def _format_reviews(data, app_id) -> SnapshotReviews:
+	"""Extract review text grouped by recommendation.
+	Args:
+		data (dict): The JSON response containing reviews.
+		app_id (int): The Steam app id for which reviews are being processed.
+
+	Returns:
+		SnapshotReviews: A dictionary with positive and negative review texts.
+	"""
+	reviews: SnapshotReviews = {"positive": [], "negative": []}
 	if "reviews" not in data:
 		if not data:
 			logger.warning("Steam returned an empty review response for appid: %s", app_id)
@@ -163,7 +199,7 @@ def _get_app_id_list():
 
 	return app_ids
 
-def format_data_dict(app_content):
+def format_data_dict(app_content) -> StoreSnapshot:
 	"""Format a dictionary containing items needed for training data. Gather various keys
 	from the source API response.
 	"""
@@ -195,7 +231,7 @@ def _html_string_to_text(html_string):
 	filtered = [word for word in words if not any(item in word.lower() for item in blacklist)]
 	return " ".join(filtered)
 
-def _extract_requirements(app_content):
+def _extract_requirements(app_content) -> dict[str, set[str]]:
 	"""Extract system requirements from raw API response. Parse the three OS specific
 	requirements fields for 'key: value' style requirements into a single dict.
 	Args:
@@ -206,7 +242,7 @@ def _extract_requirements(app_content):
 	"""
 	system_requirement_headers = ("pc_requirements", "mac_requirements", "linux_requirements")
 
-	requirements_map = defaultdict(set)
+	requirements_map: dict[str, set[str]] = defaultdict(set)
 	# Read both minimum and recommended sections from all three OS headers into a single
 	# dictionary.
 	for header in system_requirement_headers:

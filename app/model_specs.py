@@ -1,6 +1,31 @@
 # Data models for various message formats.
 
 from dataclasses import dataclass
+from typing import TypedDict
+
+
+class SnapshotMetadata(TypedDict):
+    """Source metadata for a snapshot."""
+    source: str
+
+
+class SnapshotReviews(TypedDict):
+    """Review texts grouped by recommendation."""
+    positive: list[str]
+    negative: list[str]
+
+
+class StoreSnapshot(TypedDict):
+    """Formatted store data for a training snapshot."""
+    detailed_description: str
+    requirements: dict[str, set[str]]
+    ratings: list[str]
+    metadata: SnapshotMetadata
+
+
+class TrainingSnapshot(StoreSnapshot):
+    """Training snapshot combining store data and reviews."""
+    reviews: SnapshotReviews
 
 
 @dataclass
