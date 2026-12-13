@@ -177,28 +177,6 @@ def get_app_id_batch(batch_size):
 	"""
 	return random.sample(range(10, 4_000_000, 10), batch_size)
 
-def _get_app_id_list():
-	"""DEPRECATED
-	The referenced API endpoint appears to be deprecated
-	https://partner.steamgames.com/doc/webapi/isteamapps#GetAppList
-
-	See get_app_id_batch instead.
-
-	Fetch a list of games on the Steam store.
-	Return:
-		list of app ids
-	"""
-	logger.info("Fetching app list from Steam API...")
-	r = requests.get("https://api.steampowered.com/ISteamApps/GetAppList/v2")
-	app_list = r.json()["applist"]["apps"]
-	# excude trailers, soundtracks and demos
-	app_ids = [ app["appid"] for app in app_list if
-		(not any( [token in app["name"] for token in ("Trailer", "Soundtrack", "OST", "Demo")] )
-		and app["appid"] >= 10) 
-	]
-
-	return app_ids
-
 def format_data_dict(app_content) -> StoreSnapshot:
 	"""Format a dictionary containing items needed for training data. Gather various keys
 	from the source API response.
