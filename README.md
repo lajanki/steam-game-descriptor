@@ -46,24 +46,8 @@ Then, run in localhost with
 uv run flask --app app.views:app run --debug
 ```
 
-Backend endpoints for parsing new training content as well as training new models are
-secured with OIDC authentication. Requests are accepted with the correct authentication
-headers.
-
-For instance, to parse new content run:
-```shell
-token=$(gcloud --project webhost-common auth print-identity-token \
-  --impersonate-service-account="job-trigger@webhost-common.iam.gserviceaccount.com" \
-  --audiences="https://game-descriptor-232474345248.europe-north1.run.app" \
-  --include-email)
-
-curl -X POST "127.0.0.1:5000/_parse_descriptions?batch_size=10" -H "Authorization: Bearer $token"
-```
-This sends a valid token along with the request.
-
-> [!NOTE]
-> In most cases it's easier to run the maintenance tasks locally without Flask application context,
-see below.
+Parsing, training, and image generation run as CLI tasks, locally or as Cloud Run
+jobs; they are not exposed as web endpoints.
 
 
 ### Running locally in production mode
@@ -99,14 +83,18 @@ These include:
 | `demo`             | Generate a sample game description in JSON format.             |
 | `show-model-stats` | Show performance statistics for the current description model. |
 | `train`            | Train new models and store to Cloud Storage bucket.            |
+| `parse`            | Fetch and store training descriptions; accepts `--batch-size` (default 200). |
+| `generate-image`   | Generate images and upload them to Cloud Storage; requires `OPENAI_API_KEY`. |
 | `create-pos-map`   | Download nltk part-of-speech map as JSON file. Requires additional nltk library setup. |
 
 
 To execute these tasks from the root folder, run with something like:
 ```shell
-uv run flask --app app.cli:app task demo
+uv run python -m app.cli demo
 ```
 
+For example, `uv run python -m app.cli parse --batch-size 10` fetches
+a small batch. These tasks use the configured Cloud Storage bucket.
 
 ## Unit tests
 Unit tests can be run from the root folder with
@@ -115,4 +103,7 @@ uv run pytest
 ```
 
 ## Deploy to Google Cloud Run
-Deployed as a Google Cloud Run service through GitHub Actions workflow.
+The GitHub Actions workflow builds the Dockerfile, pushes the image to Artifact
+Registry, and deploys a Cloud Run service and separate parse, training, and image
+generation jobs from it. See [infra.md](./infra.md) for the initial repository,
+IAM and Scheduler setup, execution, and operational notes.

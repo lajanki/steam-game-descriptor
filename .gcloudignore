@@ -12,6 +12,7 @@
 # below:
 .git
 .gitignore
+gha-creds-*.json
 
 # Python pycache:
 __pycache__/
