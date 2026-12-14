@@ -10,8 +10,8 @@ def show_current_model_stats():
     """Compute statistics for the current description model
     in Cloud Storage.
     """
-    filename = "models/description.pkl"
-    model_data = gcs.download_from_gcs(gcs.MODEL_BUCKET, filename)
+    filename = gcs.MODEL_PREFIX + "description.pkl"
+    model_data = gcs.download_from_gcs(gcs.DATA_BUCKET, filename)
     model = pickle.loads(model_data)
 
     degrees = []
@@ -25,7 +25,7 @@ def show_current_model_stats():
 
     print(textwrap.dedent(f"""\
             Current description model statistics:
-            filepath: {gcs.MODEL_BUCKET}/{filename} 
+            filepath: {gcs.DATA_BUCKET}/{filename}
             median degree: {median}
             unit ngram rate: {units:.2f}
             size: {mb_size:.2f}MB""")
