@@ -139,6 +139,11 @@ uv run python -m app.cli demo
 For example, `uv run python -m app.cli parse --batch-size 10` fetches
 a small batch. These tasks use the configured Cloud Storage bucket.
 
+Running against production state is possible with something like
+```shell
+uv run --env-file vars.prod.env python -m app.cli show-model-stats
+```
+
 ## Unit tests
 Unit tests can be run from the root folder with
 ```shell
