@@ -37,6 +37,7 @@ API_ENDPOINT = "https://store.steampowered.com/api/appdetails"
 REVIEWS_API_ENDPOINT = "https://api.steampowered.com/IUserReviewsService/GetAppReviews/v1/"
 
 
+
 def upload_description_batch(batch_size=200):
 	"""Upload a randomly selected batch of Steam game descriptions to the data bucket.
 	Args:
@@ -175,7 +176,8 @@ def get_app_id_batch(batch_size):
 	Return:
 		a list of random numeric ids
 	"""
-	return random.sample(range(10, 4_000_000, 10), batch_size)
+	APP_ID_RANGE = range(10, 4_000_000, 10)
+	return random.sample(APP_ID_RANGE, batch_size)
 
 def format_data_dict(app_content) -> StoreSnapshot:
 	"""Format a dictionary containing items needed for training data. Gather various keys
