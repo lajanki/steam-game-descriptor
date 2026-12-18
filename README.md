@@ -124,7 +124,7 @@ These include:
 | Command              | Description                                                  |
 |------------------- |----------------------------------------------------------------|
 | `demo`             | Generate a sample game description in JSON format.             |
-| `show-model-stats` | Show performance statistics for the current description model. |
+| `show-model-stats` | Write structural statistics for all stored models to `model-stats.txt`. |
 | `train`            | Train new models and store to Cloud Storage bucket.            |
 | `parse`            | Fetch and store training descriptions; accepts `--batch-size` (default 200). |
 | `generate-image`   | Generate images and upload them to Cloud Storage; requires `OPENAI_API_KEY`. |

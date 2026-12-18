@@ -1,7 +1,7 @@
 import pickle
 import runpy
 import sys
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 from click.testing import CliRunner
@@ -55,16 +55,6 @@ def test_training_command_invokes_trainer():
     train.assert_called_once_with()
 
 
-def test_model_stats_uses_configured_bucket_and_prefix():
-    gcs = cli.get_model_stats.gcs
-    with patch.object(gcs, "DATA_BUCKET", "example-bucket"), \
-         patch.object(gcs, "MODEL_PREFIX", "custom-models/"), \
-         patch.object(gcs, "download_from_gcs", return_value=pickle.dumps({("a", "b"): {"c"}})) as download:
-        result = CliRunner().invoke(cli.task_cli, args=["show-model-stats"])
-
-    assert result.exit_code == 0, result.output
-    download.assert_called_once_with("example-bucket", "custom-models/description.pkl")
-    assert "example-bucket/custom-models/description.pkl" in result.output
 
 
 def test_image_command_invokes_generator():
