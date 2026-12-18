@@ -263,6 +263,46 @@ ul#system_requirements {
 	text-indent: -2em;
 }
 
+#reviews {
+	margin-top: 2em;
+}
+
+.review-card {
+	margin: 12px 15px;
+	padding: 12px 15px;
+	background: rgba(27, 40, 56, 0.12);
+	border-radius: 6px;
+}
+
+.review-card h4 {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	font-size: 15px;
+}
+
+.review-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 36px;
+	height: 36px;
+	flex-shrink: 0;
+	background: rgba(39, 77, 113, 0.5);
+	border-radius: 3px;
+	font-size: 20px;
+}
+
+.review-icon-negative {
+	background: rgba(150, 50, 50, 0.5);
+}
+
+.review-card p {
+	margin-bottom: 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
 .error-container {
   background-color: rgba(70, 33, 33, 0.8);
   border-radius: 8px;

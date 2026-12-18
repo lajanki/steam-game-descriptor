@@ -63,6 +63,19 @@
       "developer": {
         "type": "string"
       },
+      "reviews": {
+        "type": "array",
+        "maxItems": 4,
+        "items": {
+          "type": "object",
+          "properties": {
+            "sentiment": {"enum": ["positive", "negative"]},
+            "text": {"type": "string"}
+          },
+          "required": ["sentiment", "text"]
+        },
+        "minItems": 0
+      },
       "system_requirements": {
         "type": "array",
         "items": [
@@ -89,6 +102,7 @@
       "tagline",
       "tags",
       "developer",
+      "reviews",
       "system_requirements"
     ]
   }

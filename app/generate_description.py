@@ -23,6 +23,7 @@ class DescriptionGenerator():
 	 * >= 0 bullet point list of features
 	 * randomly selected tags
 	 * developer name
+	 * 0-4 randomly selected positive or negative reviews
 	"""
 
 	def __init__(self, context_config):
@@ -43,6 +44,8 @@ class DescriptionGenerator():
 			names=create_generator("names"),
 			feature=create_generator("feature"),
 			tagline=create_generator("tagline"),
+			review_positive=create_generator("review_positive"),
+			review_negative=create_generator("review_negative"),
 
 			system_requirements=SimpleNamespace(
 				os=create_generator("requirements_OS"),
@@ -203,11 +206,28 @@ class DescriptionGenerator():
 			tags=tags,
 			developer=generate_developer(),
 			system_requirements=system_requirements,
-			screenshots=[s.public_url for s in screenshots]
+			screenshots=[s.public_url for s in screenshots],
+			reviews=self.generate_reviews()
 		)
 
 		# return a json serializable dict
 		return dataclasses.asdict(description_model)
+
+	def generate_reviews(self):
+		"""Generate 0-4 reviews, favoring counts near two."""
+		count = random.choices(range(5), weights=(2, 3, 4, 3, 1), k=1)[0]
+		reviews = []
+		for _ in range(count):
+			sentiment = random.choice(("positive", "negative"))
+			review_generator = (
+				self.generators.review_positive if sentiment == "positive"
+				else self.generators.review_negative
+			)
+			reviews.append(model_specs.GeneratedReview(
+				sentiment=sentiment,
+				text=review_generator.generate(size=25, complete_sentence=True),
+			))
+		return reviews
 
 	def generate_title(self, enable_extended_vocabulary=False):
 		"""Generate a title.

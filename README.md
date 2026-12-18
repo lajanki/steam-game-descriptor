@@ -24,7 +24,7 @@ The application consists of three parts:
     Model training is a simple matter of mapping every sequence of _n-1_ words to their successors. The model is serialized to a Google Cloud Storage bucket for later usage and retrained regularly.
 
  1. **Text generation**  
-    The user facing side of the webapp. This involves fetching the model and querying it for a sequence of words:
+    The user facing side of the webapp. This involves fetching the models and querying them for sequences of words.
 
 ```mermaid
 flowchart LR
@@ -66,7 +66,7 @@ flowchart LR
     models -->|Load models| service
     screenshots -->|List image URLs| service
     browser -->|Generate request| service
-    service -->|Description and image URLs| browser
+    service -->|Description, reviews and image URLs| browser
     screenshots -->|Image content| browser
 
     classDef external stroke-dasharray: 2 3
