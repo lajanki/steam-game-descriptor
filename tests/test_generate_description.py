@@ -48,7 +48,8 @@ def test_generated_reviews_use_separate_models_and_reach_api():
         gen.generate.return_value = f"{name} text"
     config = SimpleNamespace(
         num_paragraphs=1, num_subsections=0, num_features=0, tagline=False,
-        extended_title=False, system_requirements=SimpleNamespace(sound_card=False, additional_notes=False),
+        extended_title=False, review_sentiments=["positive", "negative"],
+        system_requirements=SimpleNamespace(sound_card=False, additional_notes=False),
     )
     with patch("app.utils.gcs._download_all_model_files", return_value=model_data), \
          patch("app.generator.generator.Generator", side_effect=lambda data, name: generators[name]) as factory, \
@@ -58,11 +59,12 @@ def test_generated_reviews_use_separate_models_and_reach_api():
          patch.object(generate_description.DescriptionGenerator, "generate_reviews", return_value=[
              model_specs.GeneratedReview("positive", "good"),
              model_specs.GeneratedReview("negative", "bad"),
-         ]):
+         ]) as generate_reviews:
         generator = generate_description.DescriptionGenerator({})
         with patch.object(views, "generator", generator):
             response = views.app.test_client().get("/_generate", headers={"X-Button-Callback": "true"})
 
+    generate_reviews.assert_called_once_with(config.review_sentiments)
     assert response.status_code == 200
     assert response.get_json()["reviews"] == [
         {"sentiment": "positive", "text": "good"},
@@ -76,20 +78,16 @@ def test_generated_reviews_use_separate_models_and_reach_api():
     ["negative"],
     ["positive", "positive", "negative", "positive"],
 ])
-def test_generated_review_count_and_sentiment(sentiments):
-    """Generate the selected number of reviews with matching sentiment models."""
+def test_generated_review_sentiments_use_matching_models(sentiments):
+    """Generate one review from the matching model for each configured sentiment."""
     generator = generate_description.DescriptionGenerator.__new__(generate_description.DescriptionGenerator)
     positive = MagicMock()
     negative = MagicMock()
     positive.generate.return_value = "positive text"
     negative.generate.return_value = "negative text"
     generator.generators = SimpleNamespace(review_positive=positive, review_negative=negative)
-    with patch.object(generate_description.random, "choices", return_value=[len(sentiments)]) as count_choice, \
-         patch.object(generate_description.random, "choice", side_effect=sentiments) as sentiment_choice:
-        reviews = generator.generate_reviews()
+    reviews = generator.generate_reviews(sentiments)
 
-    count_choice.assert_called_once_with(range(5), weights=(1, 3, 4, 3, 1), k=1)
-    assert sentiment_choice.call_count == len(sentiments)
     assert [(review.sentiment, review.text) for review in reviews] == [
         (sentiment, f"{sentiment} text") for sentiment in sentiments
     ]
@@ -99,8 +97,8 @@ def test_generated_review_count_and_sentiment(sentiments):
         assert call.kwargs == {"size": 25, "complete_sentence": True}
 
 
-def test_review_count_distribution_and_sentiments():
-    """Favor middle review counts while sampling both sentiments."""
+def test_review_config_distribution_and_sentiments():
+    """Favor middle review counts and independently select sentiments in config."""
     generator = generate_description.DescriptionGenerator.__new__(generate_description.DescriptionGenerator)
     review_generator = SimpleNamespace(generate=lambda **kwargs: "review")
     generator.generators = SimpleNamespace(review_positive=review_generator, review_negative=review_generator)
@@ -110,9 +108,9 @@ def test_review_count_distribution_and_sentiments():
     with patch.object(generate_description.random, "choices", side_effect=rng.choices), \
          patch.object(generate_description.random, "choice", side_effect=rng.choice):
         for _ in range(5000):
-            reviews = generator.generate_reviews()
-            counts[len(reviews)] += 1
-            sentiments.update(review.sentiment for review in reviews)
+            config = generate_description.create_description_config()
+            counts[len(config.review_sentiments)] += 1
+            sentiments.update(config.review_sentiments)
 
     assert set(counts) == {0, 1, 2, 3, 4}
     assert sum(counts[i] for i in (1, 2, 3)) > 0.75 * sum(counts.values())
@@ -145,9 +143,7 @@ def test_generated_reviews_with_real_models():
         model_data[f"review_{sentiment}.pkl"] = pickle.dumps({(word, word): {word}})
     with patch("app.utils.gcs._download_all_model_files", return_value=model_data):
         generator = generate_description.DescriptionGenerator({})
-    with patch.object(generate_description.random, "choices", return_value=[2]), \
-         patch.object(generate_description.random, "choice", side_effect=["positive", "negative"]):
-        reviews = generator.generate_reviews()
+    reviews = generator.generate_reviews(["positive", "negative"])
 
     assert reviews[0].sentiment == "positive"
     assert reviews[0].text == " ".join(["Positive."] + ["positive."] * 25)

@@ -207,18 +207,21 @@ class DescriptionGenerator():
 			developer=generate_developer(),
 			system_requirements=system_requirements,
 			screenshots=[s.public_url for s in screenshots],
-			reviews=self.generate_reviews()
+			reviews=self.generate_reviews(config.review_sentiments)
 		)
 
-		# return a json serializable dict
+		# Return a json serializable dict
 		return dataclasses.asdict(description_model)
 
-	def generate_reviews(self):
-		"""Generate 0-4 reviews, favoring counts near two."""
-		count = random.choices(range(5), weights=(2, 3, 4, 3, 1), k=1)[0]
+	def generate_reviews(self, sentiments: list[model_specs.ReviewSentiment]):
+		"""Generate review text for the sentiments chosen in the config.
+		Args:
+			sentiments (list): the list of review sentiments to generate
+		Returns:
+			list[model_specs.GeneratedReview]: the list of generated reviews
+		"""
 		reviews = []
-		for _ in range(count):
-			sentiment = random.choice(("positive", "negative"))
+		for sentiment in sentiments:
 			review_generator = (
 				self.generators.review_positive if sentiment == "positive"
 				else self.generators.review_negative
@@ -273,6 +276,10 @@ def create_description_config():
 	# randomly determine whether to add a list of features or subsections
 	num_features = random.randint(2,5) if random.randint(0,1) else 0
 	num_subsections = random.randint(1,2) if num_features == 0 else 0
+	num_reviews = random.choices(range(5), weights=(2, 3, 4, 3, 1), k=1)[0]
+	review_sentiments = [
+		random.choice(("positive", "negative")) for _ in range(num_reviews)
+	]
 
 	return model_specs.DescriptionConfig(
 		extended_title=random.randint(0,1),
@@ -280,6 +287,7 @@ def create_description_config():
         num_features=num_features,
         num_subsections=num_subsections,
         tagline=random.randint(0,1),
+		review_sentiments=review_sentiments,
         system_requirements=model_specs._SystemRequirementsConfig(
             sound_card=random.random() > 0.75,
 			additional_notes=random.random() > 0.75

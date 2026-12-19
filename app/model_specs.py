@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from typing import Literal, TypedDict
 
+ReviewSentiment = Literal["positive", "negative"]
+
 
 class SnapshotMetadata(TypedDict):
     """Source metadata for a snapshot."""
@@ -42,12 +44,13 @@ class DescriptionConfig:
     num_features: int
     num_subsections: int
     tagline: bool
+    review_sentiments: list[ReviewSentiment]
     system_requirements: _SystemRequirementsConfig
 
 @dataclass
 class GeneratedReview:
     """A generated review and its recommendation."""
-    sentiment: Literal["positive", "negative"]
+    sentiment: ReviewSentiment
     text: str
 
 @dataclass
