@@ -78,7 +78,7 @@ Hosted on Google Cloud Run.
 
 
 ## Running locally
-The project is managed using `uv`.
+The project requires Python 3.11 or newer and is managed using `uv`.
 
 To setup a development environment with dependencies, run
 ```shell
