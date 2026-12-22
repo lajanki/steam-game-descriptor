@@ -23,6 +23,7 @@ class DescriptionGenerator():
 	 * >= 0 bullet point list of features
 	 * randomly selected tags
 	 * developer name
+	 * 0-4 randomly selected positive or negative reviews
 	"""
 
 	def __init__(self, context_config):
@@ -43,6 +44,8 @@ class DescriptionGenerator():
 			names=create_generator("names"),
 			feature=create_generator("feature"),
 			tagline=create_generator("tagline"),
+			review_positive=create_generator("review_positive"),
+			review_negative=create_generator("review_negative"),
 
 			system_requirements=SimpleNamespace(
 				os=create_generator("requirements_OS"),
@@ -203,11 +206,31 @@ class DescriptionGenerator():
 			tags=tags,
 			developer=generate_developer(),
 			system_requirements=system_requirements,
-			screenshots=[s.public_url for s in screenshots]
+			screenshots=[s.public_url for s in screenshots],
+			reviews=self.generate_reviews(config.review_sentiments)
 		)
 
-		# return a json serializable dict
+		# Return a json serializable dict
 		return dataclasses.asdict(description_model)
+
+	def generate_reviews(self, sentiments: list[model_specs.ReviewSentiment]):
+		"""Generate review text for the sentiments chosen in the config.
+		Args:
+			sentiments (list): the list of review sentiments to generate
+		Returns:
+			list[model_specs.GeneratedReview]: the list of generated reviews
+		"""
+		reviews = []
+		for sentiment in sentiments:
+			review_generator = (
+				self.generators.review_positive if sentiment == "positive"
+				else self.generators.review_negative
+			)
+			reviews.append(model_specs.GeneratedReview(
+				sentiment=sentiment,
+				text=review_generator.generate(size=25, complete_sentence=True),
+			))
+		return reviews
 
 	def generate_title(self, enable_extended_vocabulary=False):
 		"""Generate a title.
@@ -253,6 +276,10 @@ def create_description_config():
 	# randomly determine whether to add a list of features or subsections
 	num_features = random.randint(2,5) if random.randint(0,1) else 0
 	num_subsections = random.randint(1,2) if num_features == 0 else 0
+	num_reviews = random.choices(range(5), weights=(2, 3, 4, 3, 1), k=1)[0]
+	review_sentiments = [
+		random.choice(("positive", "negative")) for _ in range(num_reviews)
+	]
 
 	return model_specs.DescriptionConfig(
 		extended_title=random.randint(0,1),
@@ -260,6 +287,7 @@ def create_description_config():
         num_features=num_features,
         num_subsections=num_subsections,
         tagline=random.randint(0,1),
+		review_sentiments=review_sentiments,
         system_requirements=model_specs._SystemRequirementsConfig(
             sound_card=random.random() > 0.75,
 			additional_notes=random.random() > 0.75

@@ -1,7 +1,9 @@
 # Data models for various message formats.
 
 from dataclasses import dataclass
-from typing import TypedDict
+from typing import Literal, TypedDict
+
+ReviewSentiment = Literal["positive", "negative"]
 
 
 class SnapshotMetadata(TypedDict):
@@ -42,7 +44,14 @@ class DescriptionConfig:
     num_features: int
     num_subsections: int
     tagline: bool
+    review_sentiments: list[ReviewSentiment]
     system_requirements: _SystemRequirementsConfig
+
+@dataclass
+class GeneratedReview:
+    """A generated review and its recommendation."""
+    sentiment: ReviewSentiment
+    text: str
 
 @dataclass
 class GameDescription:
@@ -54,6 +63,7 @@ class GameDescription:
     developer: str
     system_requirements: list[dict]
     screenshots: list[str]
+    reviews: list[GeneratedReview]
 
 @dataclass
 class TagSet:

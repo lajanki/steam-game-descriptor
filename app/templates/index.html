@@ -109,6 +109,21 @@
 						for (let category of data.system_requirements) {
 							$("#system_requirements").append(`<li><b>${category["name"]}</b>: ${category["value"]}</li>`);
 						}
+
+						// Generated reviews
+						if (data.reviews.length) {
+							$("#reviews").append($("<h3>").addClass("section_header").text("Reviews"));
+							for (let item of data.reviews) {
+								let review = $("<div>").addClass("review-card");
+								let positive = item.sentiment === "positive";
+								let heading = $("<h4>");
+								heading.append($("<span>").addClass("review-icon").toggleClass("review-icon-negative", !positive).attr("aria-hidden", "true").text(positive ? "👍" : "👎"));
+								heading.append($("<span>").text(positive ? "Recommended" : "Not Recommended"));
+								review.append(heading);
+								review.append($("<p>").text(item.text));
+								$("#reviews").append(review);
+							}
+						}
 					},
 					error: function(jqXHR, textStatus, errorThrown) {
 						$("#loader").hide();
@@ -174,6 +189,7 @@
 							<h3 class="section_header">System Requirements</h3>
 							<ul class="clearable" id="system_requirements"></ul>
 						</div>
+						<div class="clearable" id="reviews"></div>
 
 						<hr/>
 						<div class="row justify-content-center">

@@ -20,9 +20,9 @@ def create_pos_map():
 
     nltk_pos_tag_download.create_pos_tag_mapping()
 
-@task_cli.command("show-model-stats", help="Show the current model stats.")
+@task_cli.command("show-model-stats", help="Write statistics for all stored models to model-stats.txt.")
 def show_model_stats():
-    get_model_stats.show_current_model_stats()
+    get_model_stats.write_model_stats_report()
 
 @task_cli.command("demo", help="Generate a sample game description in JSON format.")
 def show_demo():

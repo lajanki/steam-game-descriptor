@@ -1,11 +1,15 @@
 import json
 import jsonschema
+import pickle
+import random
+from collections import Counter
+from types import SimpleNamespace
 from unittest.mock import patch, MagicMock
 
 import pytest
 
 with patch("google.cloud.storage.Client"):
-    from app import generate_description
+    from app import generate_description, model_specs, views
 
 
 @pytest.fixture
@@ -29,6 +33,123 @@ def test_generated_description_schema(mock_generator):
         schema = json.load(f)
 
     jsonschema.validate(instance=g(), schema=schema)
+
+
+def test_generated_reviews_use_separate_models_and_reach_api():
+    """Load both review models and serialize reviews in the API response."""
+    model_names = [
+        "description", "names", "feature", "tagline", "review_positive", "review_negative",
+        "requirements_OS", "requirements_Processor", "requirements_Memory", "requirements_Graphics",
+        "requirements_Storage", "requirements_Sound_Card", "requirements_Additional_Notes",
+    ]
+    model_data = {f"{name}.pkl": name.encode() for name in model_names}
+    generators = {name: MagicMock() for name in model_names}
+    for name, gen in generators.items():
+        gen.generate.return_value = f"{name} text"
+    config = SimpleNamespace(
+        num_paragraphs=1, num_subsections=0, num_features=0, tagline=False,
+        extended_title=False, review_sentiments=["positive", "negative"],
+        system_requirements=SimpleNamespace(sound_card=False, additional_notes=False),
+    )
+    with patch("app.utils.gcs._download_all_model_files", return_value=model_data), \
+         patch("app.generator.generator.Generator", side_effect=lambda data, name: generators[name]) as factory, \
+         patch.object(generate_description, "create_description_config", return_value=config), \
+         patch.object(generate_description, "screenshot_pool", []), \
+         patch.object(generate_description.DescriptionGenerator, "generate_title", return_value="Title"), \
+         patch.object(generate_description.DescriptionGenerator, "generate_reviews", return_value=[
+             model_specs.GeneratedReview("positive", "good"),
+             model_specs.GeneratedReview("negative", "bad"),
+         ]) as generate_reviews:
+        generator = generate_description.DescriptionGenerator({})
+        with patch.object(views, "generator", generator):
+            response = views.app.test_client().get("/_generate", headers={"X-Button-Callback": "true"})
+
+    generate_reviews.assert_called_once_with(config.review_sentiments)
+    assert response.status_code == 200
+    assert response.get_json()["reviews"] == [
+        {"sentiment": "positive", "text": "good"},
+        {"sentiment": "negative", "text": "bad"},
+    ]
+    factory.assert_any_call(model_data["review_positive.pkl"], name="review_positive")
+    factory.assert_any_call(model_data["review_negative.pkl"], name="review_negative")
+
+@pytest.mark.parametrize("sentiments", [
+    [],
+    ["negative"],
+    ["positive", "positive", "negative", "positive"],
+])
+def test_generated_review_sentiments_use_matching_models(sentiments):
+    """Generate one review from the matching model for each configured sentiment."""
+    generator = generate_description.DescriptionGenerator.__new__(generate_description.DescriptionGenerator)
+    positive = MagicMock()
+    negative = MagicMock()
+    positive.generate.return_value = "positive text"
+    negative.generate.return_value = "negative text"
+    generator.generators = SimpleNamespace(review_positive=positive, review_negative=negative)
+    reviews = generator.generate_reviews(sentiments)
+
+    assert [(review.sentiment, review.text) for review in reviews] == [
+        (sentiment, f"{sentiment} text") for sentiment in sentiments
+    ]
+    assert positive.generate.call_count == sentiments.count("positive")
+    assert negative.generate.call_count == sentiments.count("negative")
+    for call in positive.generate.call_args_list + negative.generate.call_args_list:
+        assert call.kwargs == {"size": 25, "complete_sentence": True}
+
+
+def test_review_config_distribution_and_sentiments():
+    """Favor middle review counts and independently select sentiments in config."""
+    generator = generate_description.DescriptionGenerator.__new__(generate_description.DescriptionGenerator)
+    review_generator = SimpleNamespace(generate=lambda **kwargs: "review")
+    generator.generators = SimpleNamespace(review_positive=review_generator, review_negative=review_generator)
+    rng = random.Random(42)
+    counts = Counter()
+    sentiments = Counter()
+    with patch.object(generate_description.random, "choices", side_effect=rng.choices), \
+         patch.object(generate_description.random, "choice", side_effect=rng.choice):
+        for _ in range(5000):
+            config = generate_description.create_description_config()
+            counts[len(config.review_sentiments)] += 1
+            sentiments.update(config.review_sentiments)
+
+    assert set(counts) == {0, 1, 2, 3, 4}
+    assert sum(counts[i] for i in (1, 2, 3)) > 0.75 * sum(counts.values())
+    assert counts[2] > max(counts[1], counts[3]) > max(counts[0], counts[4])
+    assert 0.45 < sentiments["positive"] / sum(sentiments.values()) < 0.55
+
+
+def test_missing_review_model_is_reported():
+    """Reject initialization when a review model is missing."""
+    model_data = {f"{name}.pkl": b"model" for name in ["description", "names", "feature", "tagline"]}
+    with patch("app.utils.gcs._download_all_model_files", return_value=model_data), \
+         patch("app.generator.generator.Generator"):
+        with pytest.raises(KeyError, match="review_positive.pkl"):
+            generate_description.DescriptionGenerator({})
+
+
+def test_generated_reviews_with_real_models():
+    """Generate both sentiments using real Markov models."""
+    model_names = [
+        "description", "names", "feature", "tagline", "review_positive", "review_negative",
+        "requirements_OS", "requirements_Processor", "requirements_Memory", "requirements_Graphics",
+        "requirements_Storage", "requirements_Sound_Card", "requirements_Additional_Notes",
+    ]
+    model_data = {
+        f"{name}.pkl": pickle.dumps({(f"{name}.", f"{name}."): {f"{name}."}})
+        for name in model_names
+    }
+    for sentiment in ("positive", "negative"):
+        word = f"{sentiment}."
+        model_data[f"review_{sentiment}.pkl"] = pickle.dumps({(word, word): {word}})
+    with patch("app.utils.gcs._download_all_model_files", return_value=model_data):
+        generator = generate_description.DescriptionGenerator({})
+    reviews = generator.generate_reviews(["positive", "negative"])
+
+    assert reviews[0].sentiment == "positive"
+    assert reviews[0].text == " ".join(["Positive."] + ["positive."] * 25)
+    assert reviews[1].sentiment == "negative"
+    assert reviews[1].text == " ".join(["Negative."] + ["negative."] * 25)
+
 
 def test_render_template_with_no_tokens():
     """Template rendering should return the original value
