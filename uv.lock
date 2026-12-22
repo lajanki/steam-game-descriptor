@@ -2623,11 +2623,11 @@ dependencies = [
     { name = "flask" },
     { name = "google-cloud-storage" },
     { name = "gunicorn" },
-    { name = "jsonschema" },
     { name = "openai" },
     { name = "pillow" },
     { name = "python-dotenv" },
     { name = "pyyaml" },
+    { name = "requests" },
 ]
 
 [package.optional-dependencies]
@@ -2639,6 +2639,7 @@ spacy = [
 [package.dev-dependencies]
 dev = [
     { name = "ipython" },
+    { name = "jsonschema" },
     { name = "nltk" },
     { name = "pytest" },
     { name = "pytest-env" },
@@ -2652,11 +2653,11 @@ requires-dist = [
     { name = "flask", specifier = ">=3.1.0" },
     { name = "google-cloud-storage", specifier = ">=3.1.0" },
     { name = "gunicorn", specifier = ">=23.0.0" },
-    { name = "jsonschema", specifier = ">=4.23.0" },
     { name = "openai", specifier = ">=2.32.0" },
     { name = "pillow", specifier = ">=13.0.0" },
     { name = "python-dotenv", specifier = ">=1.1.0" },
     { name = "pyyaml", specifier = ">=6.0.2" },
+    { name = "requests", specifier = ">=2.34.2" },
     { name = "spacy", marker = "extra == 'spacy'", specifier = ">=3.8.5" },
 ]
 provides-extras = ["spacy"]
@@ -2664,6 +2665,7 @@ provides-extras = ["spacy"]
 [package.metadata.requires-dev]
 dev = [
     { name = "ipython", specifier = ">=8.35.0" },
+    { name = "jsonschema", specifier = ">=4.23.0" },
     { name = "nltk", specifier = ">=3.9.2" },
     { name = "pytest", specifier = ">=8.3.5" },
     { name = "pytest-env", specifier = ">=1.1.5" },
